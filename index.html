@@ -16,6 +16,8 @@ aside{display:flex;flex-direction:column;gap:16px}label,small,p{color:#b4b8ab;fo
 #empty{text-align:center}#sample{display:grid;grid-template-columns:repeat(3,42px);grid-auto-rows:42px;gap:4px;justify-content:center;margin:0 auto 24px;transform:rotate(-7deg)}
 #sample span{background:var(--tone);border-radius:4px}#sample span:first-child{grid-row:span 2;opacity:.5}#sample span:nth-child(2){grid-column:span 2;opacity:.85}#sample span:last-child{opacity:.25}
 #board{position:relative;background:#faf9f3;width:100%}#board button{position:absolute;border:0;background:none;min-height:0;padding:0;border-radius:0;touch-action:none;user-select:none;-webkit-touch-callout:none}
+#board,#board *,.drag-preview{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
+#board{touch-action:none;-webkit-tap-highlight-color:transparent}
 #board img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none;transition:transform .23s}
 @media(hover:hover){#board:not(.reordering) button:hover{z-index:2}#board:not(.reordering) button:hover img{transform:scale(2);box-shadow:0 6px 24px #0008}}
 #board .drag-source{opacity:.35}#board .drop-target{outline:3px solid var(--lime);outline-offset:1px;z-index:2}
@@ -143,6 +145,7 @@ function render(){
     const button=document.createElement("button"),img=new Image();
     button.style.cssText="left:"+100*x+"%;top:"+100*y/height+"%;width:"+100*w+"%;height:"+100*h/height+"%";
     img.src=shots[i].url;
+    img.draggable=false;
     img.alt="Фото "+(i+1);
     img.style.transformOrigin=100*(x+w/2)+"% "+100*(y+h/2)/height+"%";
     button.append(img);
@@ -155,9 +158,10 @@ function render(){
 let photoDrag=null, suppressPhotoClick=false;
 function beginPhotoDrag(event){
   if(busy||photoDrag||event.button!==0)return;
+  event.preventDefault();
   const button=event.currentTarget;
   const index=Number(button.dataset.index);
-  const drag={button,index,pointerId:event.pointerId,x:event.clientX,y:event.clientY,target:null,preview:null};
+  const drag={button,index,pointerId:event.pointerId,pointerType:event.pointerType,x:event.clientX,y:event.clientY,target:null,preview:null,moved:false};
   photoDrag=drag;
   suppressPhotoClick=false;
   button.setPointerCapture(event.pointerId);
@@ -191,6 +195,7 @@ document.addEventListener("pointermove",event=>{
   if(!drag.preview){
     if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>12){
       clearTimeout(drag.timer);
+      drag.moved=true;
       suppressPhotoClick=true;
     }
     return;
@@ -216,12 +221,22 @@ function finishPhotoDrag(event,cancelled=false){
       tell("Порядок фотографий изменён.");
     }
   }
+  if(drag.pointerType==="touch"){
+    suppressPhotoClick=true;
+    if(!cancelled&&!drag.preview&&!drag.moved)show(drag.index);
+  }
   photoDrag=null;
   setTimeout(()=>{if(!photoDrag)suppressPhotoClick=false},350);
 }
 document.addEventListener("pointerup",event=>finishPhotoDrag(event));
 document.addEventListener("pointercancel",event=>finishPhotoDrag(event,true));
 $("board").addEventListener("contextmenu",event=>event.preventDefault());
+$("board").addEventListener("selectstart",event=>event.preventDefault());
+$("board").addEventListener("dragstart",event=>event.preventDefault());
+// Prevent iOS browsers from starting native text selection or the touch callout.
+$("board").addEventListener("touchstart",event=>{
+  if(event.target.closest("button"))event.preventDefault();
+},{passive:false});
 function show(index){
   active=(index+shots.length)%shots.length;
   $("number").textContent=(active+1)+" / "+shots.length+" · "+rank([shots[active]])[0];
