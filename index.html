@@ -18,8 +18,7 @@ aside{display:flex;flex-direction:column;gap:16px}label,small,p{color:#b4b8ab;fo
 #board{position:relative;background:#faf9f3;width:100%}#board button{position:absolute;border:0;background:none;min-height:0;padding:0;border-radius:0;touch-action:none;user-select:none;-webkit-touch-callout:none}
 #board,#board *,.drag-preview{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none}
 #board{touch-action:none;-webkit-tap-highlight-color:transparent}
-#board img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none;transition:transform .23s}
-@media(hover:hover){#board:not(.reordering) button:hover{z-index:2}#board:not(.reordering) button:hover img{transform:scale(2);box-shadow:0 6px 24px #0008}}
+#board img{width:100%;height:100%;display:block;object-fit:contain;pointer-events:none}
 #board .drag-source{opacity:.35}#board .drop-target{outline:3px solid var(--lime);outline-offset:1px;z-index:2}
 .drag-preview{position:fixed;object-fit:cover;z-index:100;pointer-events:none;box-shadow:0 8px 24px #0008;transform:translate(-50%,-50%);border:2px solid var(--lime)}
 #meta{border-left:5px solid var(--tone);padding-left:12px;overflow-wrap:anywhere}
@@ -41,7 +40,6 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 <label>Имя и фамилия<input id="author" maxlength="60" placeholder="Например, Анна Орлова"></label>
 <label>Цвет серии<select id="tone"><option value="">Определить автоматически</option></select></label>
 <div id="palette" class="row" hidden></div>
-<label>Композиция<select id="mode"><option value="auto">По пропорциям</option><option value="grid">Ровная сетка</option></select></label>
 <div class="row"><button class="main" id="share">Поделиться</button></div>
 <small>Сдайте один файл .gridfinity. Внутри будут подпись и уменьшенные копии снимков. Откройте его здесь же на компьютере.</small>
 <small>Один черновик хранится на этом устройстве (до 200 МБ). Для резервной копии воспользуйтесь кнопкой «Поделиться».</small>
@@ -94,7 +92,7 @@ async function saveDraft(){
     return false;
   }
   const record={
-    author:$("author").value,tone:$("tone").value,mode:$("mode").value,
+    author:$("author").value,tone:$("tone").value,mode:"auto",
     items:shots.map(({blob,w,h,counts})=>({blob,w,h,counts})),updated:Date.now()
   };
   draftStatus("Сохраняем на устройстве…");
@@ -124,7 +122,7 @@ async function newProject(){
     }catch{draftStatus("Не удалось удалить черновик. Попробуйте ещё раз.");return;}
   }
   release(shots);shots=[];
-  $("author").value="";$("tone").value="";$("mode").value="auto";
+  $("author").value="";$("tone").value="";
   render();tell("");
   draftVerified=true;
   draftStatus(draftDb?"Новый проект · 0 / 200 МБ":"Автосохранение недоступно");
@@ -140,7 +138,7 @@ async function initDraft(){
       $("draftInfo").textContent=[record.author||"Без подписи",record.items.length+" фото",megabytes(draftBytes(record.items))+" МБ"].join(" · ");
       $("resumeDraft").onclick=()=>{
         shots=record.items.map(item=>({...item,url:URL.createObjectURL(item.blob)}));
-        $("author").value=record.author;$("tone").value=record.tone;$("mode").value=record.mode;
+        $("author").value=record.author;$("tone").value=record.tone;
         render();
         $("draftDialog").close();
         draftVerified=true;
@@ -162,7 +160,7 @@ function lock(value){
   busy=value;
   document.querySelectorAll("button,input,select").forEach(el=>el.disabled=value);
 }
-function layout(items,mode){
+function layout(items){
   const n=items.length;
   const cols=Math.ceil(Math.sqrt(n*.82));
   const rows=Math.ceil(n/cols),gap=.012,margin=.024;
@@ -170,7 +168,7 @@ function layout(items,mode){
   const boxes=[];
   for(let i=0;i<rows;i++){
     const count=Math.ceil((n-index)/(rows-i));
-    const ratios=items.slice(index,index+count).map(s=>mode==="grid"?1:s.w/s.h);
+    const ratios=items.slice(index,index+count).map(s=>s.w/s.h);
     const h=(1-2*margin-gap*(count-1))/ratios.reduce((a,b)=>a+b);
     let x=margin;
     for(const ratio of ratios){
@@ -243,7 +241,7 @@ function render(){
   $("dragHint").hidden=shots.length<2;
   $("empty").hidden=!!shots.length;
   if(!shots.length)return;
-  const {boxes,height}=layout(shots,$("mode").value);
+  const {boxes,height}=layout(shots);
   board.style.aspectRatio="1 / "+height;
   board.style.maxWidth="max(260px, "+72/height+"vh)";
   boxes.forEach(({x,y,w,h},i)=>{
@@ -252,7 +250,6 @@ function render(){
     img.src=shots[i].url;
     img.draggable=false;
     img.alt="Фото "+(i+1);
-    img.style.transformOrigin=100*(x+w/2)+"% "+100*(y+h/2)/height+"%";
     button.append(img);
     button.dataset.index=i;
     button.onclick=()=>{if(!suppressPhotoClick)show(i)};
@@ -355,7 +352,6 @@ $("remove").onclick=()=>{
   saveDraft();
 };
 $("author").oninput=$("tone").onchange=()=>{label();saveDraft()};
-$("mode").onchange=()=>{render();saveDraft()};
 $("shuffle").onclick=()=>{
   for(let i=shots.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
@@ -458,7 +454,7 @@ async function send(share){
   if(!shots.length)return tell("Выберите снимки из галереи.");
   const name=$("author").value.trim();
   if(!name){$("author").focus();return tell("Подпишите работу перед отправкой.")}
-  const file=pack(shots,name,seriesTone(),$("mode").value);
+  const file=pack(shots,name,seriesTone(),"auto");
   if(share){
     try{
       if(navigator.canShare?.({files:[file]})){
@@ -489,7 +485,7 @@ async function openFile(file){
       return;
     }
     release(shots);shots=data.items;
-    $("author").value=data.author;$("tone").value=data.tone;$("mode").value=data.mode;
+    $("author").value=data.author;$("tone").value=data.tone;
     render();await saveDraft();tell("Открыта работа · "+data.author);
   }catch{tell("Не удалось открыть файл. Выберите целый проект .gridfinity версии 2.0.")}
   finally{lock(false)}
