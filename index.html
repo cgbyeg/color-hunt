@@ -27,7 +27,7 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 [hidden]{display:none!important}#status{color:var(--lime);margin:0;overflow-wrap:anywhere}#share{flex:1}
 @media(max-width:740px){section{grid-template-columns:1fr;gap:14px}main,header{padding:14px}#stage{min-height:220px;padding:12px}h1{margin:4px 0 16px}aside{gap:10px}header button{padding:8px}#sample{grid-template-columns:repeat(3,28px);grid-auto-rows:28px;margin-bottom:16px}#empty p{margin-bottom:0}}
 </style>
-<header><b>▦ Griffinity <i>2.0</i></b><button id="open">Открыть .gridfinity</button></header>
+<header><b>▦ Griffinity <i>2.0</i></b><div class="row"><button id="newProject">Новый проект</button><button id="open">Открыть .gridfinity</button></div></header>
 <main><h1>Цветовой дневник</h1>
 <section><div>
 <div id="stage"><div id="empty"><div id="sample"><span></span><span></span><span></span><span></span></div>
@@ -42,16 +42,105 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 <div id="palette" class="row" hidden></div>
 <label>Композиция<select id="mode"><option value="auto">По пропорциям</option><option value="grid">Ровная сетка</option></select></label>
 <div class="row"><button class="main" id="share">Поделиться</button></div>
+<small id="draftStatus" role="status">Проверяем локальное хранилище…</small>
 <small>Сдайте один файл .gridfinity. Внутри будут подпись и уменьшенные копии снимков. Откройте его здесь же на компьютере.</small>
-<small>Снимки обрабатываются на устройстве. До закрытия страницы скачайте работу.</small>
+<small>Один черновик хранится на этом устройстве (до 200 МБ). Для резервной копии воспользуйтесь кнопкой «Поделиться».</small>
 </aside></section></main>
 <input hidden id="photos" type="file" multiple accept="image/*"><input hidden id="project" type="file">
+<dialog id="draftDialog"><h2>Продолжить работу?</h2><p id="draftInfo"></p><div class="row"><button id="discardDraft">Новый проект</button><button class="main" id="resumeDraft">Продолжить</button></div><p>Создание нового проекта удалит предыдущий черновик.</p></dialog>
 <dialog id="viewer"><div class="row"><strong id="number"></strong><button id="close">Закрыть</button></div><img id="large" alt="Выбранный снимок"><div class="row"><button id="prev">Назад</button><button id="remove">Удалить фото</button><button id="next">Далее</button></div></dialog>
 <script>"use strict";
 const $=id=>document.getElementById(id);
 const colors={"Жёлтый":"#ffd532","Оранжевый":"#ff8b38","Красный":"#ee4239","Розовый":"#ff87bd","Фиолетовый":"#a578fa","Синий":"#557fff","Голубой":"#68dafa","Зелёный":"#83da52","Коричневый":"#955b37","Белый":"#ffffff","Серый":"#9fa29f","Чёрный":"#000000"};
 for(const name of Object.keys(colors)) $("tone").add(new Option(name,name));
 let shots=[],active=0,busy=false;
+const DRAFT_LIMIT=200*1024*1024;
+let draftDb=null, saveGeneration=0;
+const draftStatus=message=>$("draftStatus").textContent=message;
+const draftBytes=items=>items.reduce((sum,shot)=>sum+shot.blob.size,0);
+const megabytes=bytes=>(bytes/1024/1024).toFixed(1);
+function openDraftDb(){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open("griffinity-local",1);
+    request.onupgradeneeded=()=>request.result.createObjectStore("drafts");
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+    request.onblocked=()=>reject(new Error("Storage blocked"));
+  });
+}
+function draftTransaction(mode,operation){
+  return new Promise((resolve,reject)=>{
+    const tx=draftDb.transaction("drafts",mode);
+    const request=operation(tx.objectStore("drafts"));
+    tx.oncomplete=()=>resolve(request.result);
+    tx.onabort=()=>reject(tx.error||new Error("Storage unavailable"));
+    tx.onerror=()=>reject(tx.error);
+  });
+}
+async function saveDraft(){
+  if(!draftDb)return false;
+  const generation=++saveGeneration;
+  const bytes=draftBytes(shots);
+  if(bytes>DRAFT_LIMIT){
+    draftStatus("Черновик превышает 200 МБ. Сохраните работу через «Поделиться».");
+    return false;
+  }
+  const record={
+    author:$("author").value,tone:$("tone").value,mode:$("mode").value,
+    items:shots.map(({blob,w,h,counts})=>({blob,w,h,counts})),updated:Date.now()
+  };
+  draftStatus("Сохраняем на устройстве…");
+  try{
+    await draftTransaction("readwrite",store=>record.items.length||record.author.trim()||record.tone||record.mode!=="auto"?store.put(record,"current"):store.delete("current"));
+    if(generation===saveGeneration)draftStatus("Сохранено на устройстве · "+megabytes(bytes)+" / 200 МБ");
+    return true;
+  }catch{
+    if(generation===saveGeneration)draftStatus("Не удалось сохранить черновик. Сохраните файл через «Поделиться».");
+    return false;
+  }
+}
+async function newProject(){
+  if(busy)return;
+  lock(true);
+  try{
+  if(draftDb){
+    try{
+      await draftTransaction("readwrite",store=>store.delete("current"));
+      ++saveGeneration;
+    }catch{draftStatus("Не удалось удалить черновик. Попробуйте ещё раз.");return;}
+  }
+  release(shots);shots=[];
+  $("author").value="";$("tone").value="";$("mode").value="auto";
+  render();tell("");
+  draftStatus(draftDb?"Новый проект · 0 / 200 МБ":"Автосохранение недоступно");
+  if($("draftDialog").open)$("draftDialog").close();
+  }finally{lock(false)}
+}
+async function initDraft(){
+  lock(true);
+  try{
+    draftDb=await openDraftDb();
+    const record=await draftTransaction("readonly",store=>store.get("current"));
+    if(record){
+      $("draftInfo").textContent=[record.author||"Без подписи",record.items.length+" фото",megabytes(draftBytes(record.items))+" МБ"].join(" · ");
+      $("resumeDraft").onclick=()=>{
+        shots=record.items.map(item=>({...item,url:URL.createObjectURL(item.blob)}));
+        $("author").value=record.author;$("tone").value=record.tone;$("mode").value=record.mode;
+        render();
+        $("draftDialog").close();
+        draftStatus("Черновик восстановлен · "+megabytes(draftBytes(shots))+" / 200 МБ");
+      };
+      $("discardDraft").onclick=newProject;
+      $("draftDialog").addEventListener("cancel",event=>event.preventDefault());
+      $("draftDialog").showModal();
+      draftStatus("Найден сохранённый черновик");
+    }else draftStatus("Автосохранение включено · 0 / 200 МБ");
+  }catch{draftDb=null;draftStatus("Автосохранение недоступно. Сохраните файл через «Поделиться».")}
+  finally{lock(false)}
+}
+$("newProject").onclick=()=>{
+  if(confirm("Начать новый проект? Текущий черновик будет удалён."))newProject();
+};
 const tell=message=>$("status").textContent=message;
 function lock(value){
   busy=value;
@@ -126,7 +215,7 @@ function label(){
     const chip=document.createElement("button");
     chip.textContent=name;
     chip.style.cssText="flex:1;padding:6px;border-top:6px solid "+colors[name];
-    chip.onclick=()=>{$("tone").value=name;label()};
+    chip.onclick=()=>{$("tone").value=name;label();saveDraft()};
     $("palette").append(chip);
   }
 }
@@ -211,6 +300,7 @@ function finishPhotoDrag(event,cancelled=false){
       const index=Number(target.dataset.index);
       [shots[drag.index],shots[index]]=[shots[index],shots[drag.index]];
       render();
+      saveDraft();
       tell("Порядок фотографий изменён.");
     }
   }
@@ -246,15 +336,17 @@ $("remove").onclick=()=>{
   $("viewer").close();
   URL.revokeObjectURL(shots.splice(active,1)[0].url);
   render();tell("");
+  saveDraft();
 };
-$("author").oninput=$("tone").onchange=label;
-$("mode").onchange=render;
+$("author").oninput=$("tone").onchange=()=>{label();saveDraft()};
+$("mode").onchange=()=>{render();saveDraft()};
 $("shuffle").onclick=()=>{
   for(let i=shots.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
     [shots[i],shots[j]]=[shots[j],shots[i]];
   }
   render();
+  saveDraft();
 };
 function release(items){items.forEach(s=>URL.revokeObjectURL(s.url))}
 async function decode(blob,project=false){
@@ -299,7 +391,15 @@ $("photos").onchange=async e=>{
       tell("Обработка "+(i+1)+" из "+files.length);
       try{
         if(file.type==="image/svg+xml")throw Error();
-        shots.push(await decode(file));
+        const shot=await decode(file);
+        if(draftBytes(shots)+shot.blob.size>DRAFT_LIMIT){
+          URL.revokeObjectURL(shot.url);
+          render();
+          tell("Достигнут лимит 200 МБ. Остальные снимки не добавлены.");
+          return;
+        }
+        shots.push(shot);
+        await saveDraft();
       }catch{failed++}
     }
     render();
@@ -325,6 +425,7 @@ async function unpack(file,read=decode){
   requireValid(typeof author==="string"&&author.trim()&&author.length<=60&&typeof tone==="string"&&Object.hasOwn(colors,tone));
   requireValid(["grid","auto"].includes(mode)&&Array.isArray(sizes)&&sizes.length>0&&sizes.length<=100);
   requireValid(sizes.every(n=>Number.isInteger(n)&&n>2&&n<=4000000)&&sizes.reduce((a,b)=>a+b,offset)===file.size);
+  if(file.size-offset>DRAFT_LIMIT)throw new Error("Project exceeds draft limit");
   const items=[];
   try{
     for(const n of sizes){
@@ -366,9 +467,14 @@ async function openFile(file){
   lock(true);tell("Открываем работу…");
   try{
     const data=await unpack(file);
+    if(draftBytes(data.items)>DRAFT_LIMIT){
+      release(data.items);
+      tell("Проект превышает лимит 200 МБ.");
+      return;
+    }
     release(shots);shots=data.items;
     $("author").value=data.author;$("tone").value=data.tone;$("mode").value=data.mode;
-    render();tell("Открыта работа · "+data.author);
+    render();await saveDraft();tell("Открыта работа · "+data.author);
   }catch{tell("Не удалось открыть файл. Выберите целый проект .gridfinity версии 2.0.")}
   finally{lock(false)}
 }
@@ -379,4 +485,5 @@ document.ondrop=e=>{
   if(!$("viewer").open)openFile(e.dataTransfer.files[0]);
 };
 render();
+initDraft();
 </script></html>
