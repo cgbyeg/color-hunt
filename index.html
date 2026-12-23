@@ -33,7 +33,7 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 <div id="stage"><div id="empty"><div id="sample"><span></span><span></span><span></span><span></span></div>
 <button id="pick" class="main">＋ Выбрать снимки</button><p>До 100 фото из галереи</p></div><div hidden id="board"></div></div>
 <p id="meta"></p>
-<p id="dragHint" hidden>Зажмите фото и перетащите на другое, чтобы поменять их местами.</p>
+<p id="dragHint" hidden>Перетяните фото на другое одним движением, чтобы поменять их местами.</p>
 <div class="row" id="tools" hidden><button id="add">＋ Ещё фото</button><button id="shuffle">Перемешать</button><button id="view">Просмотр</button></div>
 </div><aside>
 <p id="status" role="status"></p>
@@ -161,23 +161,21 @@ function beginPhotoDrag(event){
   event.preventDefault();
   const button=event.currentTarget;
   const index=Number(button.dataset.index);
-  const drag={button,index,pointerId:event.pointerId,pointerType:event.pointerType,x:event.clientX,y:event.clientY,target:null,preview:null,moved:false};
+  const drag={button,index,pointerId:event.pointerId,x:event.clientX,y:event.clientY,target:null,preview:null};
   photoDrag=drag;
   suppressPhotoClick=false;
   button.setPointerCapture(event.pointerId);
-  drag.timer=setTimeout(()=>{
-    if(photoDrag!==drag)return;
-    drag.preview=new Image();
-    drag.preview.className="drag-preview";
-    drag.preview.src=shots[index].url;
-    drag.preview.style.width=Math.min(150,button.offsetWidth*1.25)+"px";
-    drag.preview.style.height=Math.min(150,button.offsetHeight*1.25)+"px";
-    document.body.append(drag.preview);
-    $("board").classList.add("reordering");
-    button.classList.add("drag-source");
-    updatePhotoDrag(drag.x,drag.y);
-    navigator.vibrate?.(25);
-  },350);
+}
+function startPhotoPreview(drag){
+  drag.preview=new Image();
+  drag.preview.className="drag-preview";
+  drag.preview.src=shots[drag.index].url;
+  drag.preview.style.width=Math.min(150,drag.button.offsetWidth*1.25)+"px";
+  drag.preview.style.height=Math.min(150,drag.button.offsetHeight*1.25)+"px";
+  document.body.append(drag.preview);
+  $("board").classList.add("reordering");
+  drag.button.classList.add("drag-source");
+  suppressPhotoClick=true;
 }
 function updatePhotoDrag(x,y){
   const drag=photoDrag;
@@ -193,19 +191,14 @@ document.addEventListener("pointermove",event=>{
   const drag=photoDrag;
   if(!drag||drag.pointerId!==event.pointerId)return;
   if(!drag.preview){
-    if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>12){
-      clearTimeout(drag.timer);
-      drag.moved=true;
-      suppressPhotoClick=true;
-    }
-    return;
+    if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
+    startPhotoPreview(drag);
   }
   updatePhotoDrag(event.clientX,event.clientY);
 });
 function finishPhotoDrag(event,cancelled=false){
   const drag=photoDrag;
   if(!drag||drag.pointerId!==event.pointerId)return;
-  clearTimeout(drag.timer);
   if(drag.preview){
     suppressPhotoClick=true;
     if(!cancelled)updatePhotoDrag(event.clientX,event.clientY);
@@ -221,10 +214,8 @@ function finishPhotoDrag(event,cancelled=false){
       tell("Порядок фотографий изменён.");
     }
   }
-  if(drag.pointerType==="touch"){
-    suppressPhotoClick=true;
-    if(!cancelled&&!drag.preview&&!drag.moved)show(drag.index);
-  }
+  suppressPhotoClick=true;
+  if(!cancelled&&!drag.preview)show(drag.index);
   photoDrag=null;
   setTimeout(()=>{if(!photoDrag)suppressPhotoClick=false},350);
 }
