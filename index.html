@@ -15,12 +15,14 @@ aside{display:flex;flex-direction:column;gap:16px}label,small,p{color:#b4b8ab;fo
 #stage{min-height:350px;background:radial-gradient(#30342b 1px,transparent 1px) 0 0/18px 18px,#0b0d0a;border:1px solid #32362d;display:grid;place-items:center;padding:20px;border-radius:16px}
 #empty{text-align:center}#sample{display:grid;grid-template-columns:repeat(3,42px);grid-auto-rows:42px;gap:4px;justify-content:center;margin:0 auto 24px;transform:rotate(-7deg)}
 #sample span{background:var(--tone);border-radius:4px}#sample span:first-child{grid-row:span 2;opacity:.5}#sample span:nth-child(2){grid-column:span 2;opacity:.85}#sample span:last-child{opacity:.25}
-#board{position:relative;background:#faf9f3;width:100%}#board button{position:absolute;border:0;background:none;min-height:0;padding:0;border-radius:0}
+#board{position:relative;background:#faf9f3;width:100%}#board button{position:absolute;border:0;background:none;min-height:0;padding:0;border-radius:0;touch-action:none;user-select:none;-webkit-touch-callout:none}
 #board img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none;transition:transform .23s}
-@media(hover:hover){#board button:hover{z-index:2}#board button:hover img{transform:scale(2);box-shadow:0 6px 24px #0008}}
+@media(hover:hover){#board:not(.reordering) button:hover{z-index:2}#board:not(.reordering) button:hover img{transform:scale(2);box-shadow:0 6px 24px #0008}}
+#board .drag-source{opacity:.35}#board .drop-target{outline:3px solid var(--lime);outline-offset:1px;z-index:2}
+.drag-preview{position:fixed;object-fit:cover;z-index:100;pointer-events:none;box-shadow:0 8px 24px #0008;transform:translate(-50%,-50%);border:2px solid var(--lime)}
 #meta{border-left:5px solid var(--tone);padding-left:12px;overflow-wrap:anywhere}
 dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16px;width:min(94vw,850px)}dialog::backdrop{background:#000d}dialog img{width:100%;height:65dvh;object-fit:contain}
-[hidden]{display:none!important}#status{color:var(--lime);margin:0;overflow-wrap:anywhere}#save,#share{flex:1}
+[hidden]{display:none!important}#status{color:var(--lime);margin:0;overflow-wrap:anywhere}#share{flex:1}
 @media(max-width:740px){section{grid-template-columns:1fr;gap:14px}main,header{padding:14px}#stage{min-height:220px;padding:12px}h1{margin:4px 0 16px}aside{gap:10px}header button{padding:8px}#sample{grid-template-columns:repeat(3,28px);grid-auto-rows:28px;margin-bottom:16px}#empty p{margin-bottom:0}}
 </style>
 <header><b>▦ Griffinity <i>2.0</i></b><button id="open">Открыть .gridfinity</button></header>
@@ -29,6 +31,7 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 <div id="stage"><div id="empty"><div id="sample"><span></span><span></span><span></span><span></span></div>
 <button id="pick" class="main">＋ Выбрать снимки</button><p>До 100 фото из галереи</p></div><div hidden id="board"></div></div>
 <p id="meta"></p>
+<p id="dragHint" hidden>Зажмите фото и перетащите на другое, чтобы поменять их местами.</p>
 <div class="row" id="tools" hidden><button id="add">＋ Ещё фото</button><button id="shuffle">Перемешать</button><button id="view">Просмотр</button></div>
 </div><aside>
 <p id="status" role="status"></p>
@@ -36,7 +39,7 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 <label>Цвет серии<select id="tone"><option value="">Определить автоматически</option></select></label>
 <div id="palette" class="row" hidden></div>
 <label>Композиция<select id="mode"><option value="auto">По пропорциям</option><option value="grid">Ровная сетка</option></select></label>
-<div class="row"><button id="save">Скачать</button><button class="main" id="share">Поделиться</button></div>
+<div class="row"><button class="main" id="share">Поделиться</button></div>
 <small>Сдайте один файл .gridfinity. Внутри будут подпись и уменьшенные копии снимков. Откройте его здесь же на компьютере.</small>
 <small>Снимки обрабатываются на устройстве. До закрытия страницы скачайте работу.</small>
 </aside></section></main>
@@ -130,6 +133,7 @@ function render(){
   const board=$("board");
   board.replaceChildren();
   board.hidden=$("tools").hidden=!shots.length;
+  $("dragHint").hidden=shots.length<2;
   $("empty").hidden=!!shots.length;
   if(!shots.length)return;
   const {boxes,height}=layout(shots,$("mode").value);
@@ -142,10 +146,82 @@ function render(){
     img.alt="Фото "+(i+1);
     img.style.transformOrigin=100*(x+w/2)+"% "+100*(y+h/2)/height+"%";
     button.append(img);
-    button.onclick=()=>show(i);
+    button.dataset.index=i;
+    button.onclick=()=>{if(!suppressPhotoClick)show(i)};
+    button.addEventListener("pointerdown",beginPhotoDrag);
     board.append(button);
   });
 }
+let photoDrag=null, suppressPhotoClick=false;
+function beginPhotoDrag(event){
+  if(busy||photoDrag||event.button!==0)return;
+  const button=event.currentTarget;
+  const index=Number(button.dataset.index);
+  const drag={button,index,pointerId:event.pointerId,x:event.clientX,y:event.clientY,target:null,preview:null};
+  photoDrag=drag;
+  suppressPhotoClick=false;
+  button.setPointerCapture(event.pointerId);
+  drag.timer=setTimeout(()=>{
+    if(photoDrag!==drag)return;
+    drag.preview=new Image();
+    drag.preview.className="drag-preview";
+    drag.preview.src=shots[index].url;
+    drag.preview.style.width=Math.min(150,button.offsetWidth*1.25)+"px";
+    drag.preview.style.height=Math.min(150,button.offsetHeight*1.25)+"px";
+    document.body.append(drag.preview);
+    $("board").classList.add("reordering");
+    button.classList.add("drag-source");
+    updatePhotoDrag(drag.x,drag.y);
+    navigator.vibrate?.(25);
+  },350);
+}
+function updatePhotoDrag(x,y){
+  const drag=photoDrag;
+  if(!drag?.preview)return;
+  drag.preview.style.left=x+"px";
+  drag.preview.style.top=y+"px";
+  const target=document.elementFromPoint(x,y)?.closest("#board button");
+  drag.target?.classList.remove("drop-target");
+  drag.target=target!==drag.button?target:null;
+  drag.target?.classList.add("drop-target");
+}
+document.addEventListener("pointermove",event=>{
+  const drag=photoDrag;
+  if(!drag||drag.pointerId!==event.pointerId)return;
+  if(!drag.preview){
+    if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)>12){
+      clearTimeout(drag.timer);
+      suppressPhotoClick=true;
+    }
+    return;
+  }
+  updatePhotoDrag(event.clientX,event.clientY);
+});
+function finishPhotoDrag(event,cancelled=false){
+  const drag=photoDrag;
+  if(!drag||drag.pointerId!==event.pointerId)return;
+  clearTimeout(drag.timer);
+  if(drag.preview){
+    suppressPhotoClick=true;
+    if(!cancelled)updatePhotoDrag(event.clientX,event.clientY);
+    const target=drag.target;
+    drag.preview.remove();
+    drag.button.classList.remove("drag-source");
+    target?.classList.remove("drop-target");
+    $("board").classList.remove("reordering");
+    if(!cancelled&&target){
+      const index=Number(target.dataset.index);
+      [shots[drag.index],shots[index]]=[shots[index],shots[drag.index]];
+      render();
+      tell("Порядок фотографий изменён.");
+    }
+  }
+  photoDrag=null;
+  setTimeout(()=>{if(!photoDrag)suppressPhotoClick=false},350);
+}
+document.addEventListener("pointerup",event=>finishPhotoDrag(event));
+document.addEventListener("pointercancel",event=>finishPhotoDrag(event,true));
+$("board").addEventListener("contextmenu",event=>event.preventDefault());
 function show(index){
   active=(index+shots.length)%shots.length;
   $("number").textContent=(active+1)+" / "+shots.length+" · "+rank([shots[active]])[0];
@@ -276,7 +352,6 @@ async function send(share){
   setTimeout(()=>URL.revokeObjectURL(link.href),60000);
   tell((share?"Прямая отправка недоступна. ":"")+"Сохраните "+file.name+" и отправьте преподавателю как документ.");
 }
-$("save").onclick=()=>send(false);
 $("share").onclick=()=>send(true);
 $("open").onclick=()=>$("project").click();
 async function openFile(file){
