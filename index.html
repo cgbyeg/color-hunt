@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="color-hunt-build" content="1798151187509">
 <title>Color Hunt · Охота на цвет</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111310;color:#f5f5ec;font:16px/1.45 system-ui,sans-serif;--lime:#c4fa48;color-scheme:dark}
@@ -46,6 +47,10 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 </style>
 <header><h1 style="margin:0">Color <span class="hunt-accent">Hunt</span></h1><div class="row"><button id="newProject">Новый проект</button><button id="open">Открыть проект</button></div></header>
 <main>
+<div id="updateNotice" class="row" hidden role="status" style="margin-bottom:16px">
+<span>Доступна новая версия. Перед обновлением убедитесь, что черновик сохранён.</span>
+<button id="refreshEditor" class="main">Обновить</button>
+</div>
 <p class="subtitle">Охота на цвет - упражнение на формирование насмотренности</p>
 <section><div>
 <div id="stage"><div id="empty"><div id="sample"><span></span><span></span><span></span><span></span></div>
@@ -521,6 +526,33 @@ window.addEventListener("beforeunload",event=>{
     event.returnValue="";
   }
 });
+let checkingVersion=false;
+async function checkVersion(){
+  if(location.protocol!=="https:"||checkingVersion||document.hidden)return;
+  checkingVersion=true;
+  try{
+    const response=await fetch(location.href,{cache:"reload",credentials:"omit",redirect:"error"});
+    if(!response.ok)return;
+    const html=await response.text();
+    const latest=Number(html.match(/<meta name="color-hunt-build" content="(\d+)">/)?.[1]);
+    const current=Number(document.querySelector('meta[name="color-hunt-build"]').content);
+    if(!(latest>current))return;
+    $("updateNotice").hidden=false;
+    const key="color-hunt-refresh-"+current;
+    if(!busy&&draftVerified&&!shots.length&&!$("author").value&&!$("tone").value&&
+       !$("draftDialog").open&&!photoDrag&&!document.hidden&&!sessionStorage.getItem(key)){
+      sessionStorage.setItem(key,"1");
+      location.reload();
+    }
+  }catch{
+    // Keep the editor usable when the network or browser storage is unavailable.
+  }finally{checkingVersion=false}
+}
+$("refreshEditor").onclick=()=>{if(!busy)location.reload()};
 render();
-initDraft();
+initDraft().then(()=>{
+  checkVersion();
+  document.addEventListener("visibilitychange",checkVersion);
+  window.addEventListener("pageshow",event=>{if(event.persisted)checkVersion()});
+});
 </script></html>
