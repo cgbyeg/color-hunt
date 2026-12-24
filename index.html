@@ -9,18 +9,22 @@ header,main{max-width:1180px;margin:auto;padding:20px}header,.row{display:flex;a
 header{border-bottom:1px solid #363931}b{letter-spacing:-.05em;font-size:21px}b i{color:var(--lime);font-style:normal}
 button,input,select{font:inherit;border:1px solid #40443b;background:#22251f;color:inherit;padding:12px;border-radius:10px;min-height:46px;max-width:100%}
 button{cursor:pointer;font-weight:600;font-size:14px}button:hover{border-color:var(--lime)}button:disabled{opacity:.5}button.main{background:var(--lime);color:#151712;border:none;font-size:16px}
+@property --hunt-color{syntax:"<color>";inherits:true;initial-value:#c4fa48}
 @keyframes color-cycle{
-  0%,100%{background-color:var(--lime)}
-  12.5%{background-color:#58f898}
-  25%{background-color:#4feadd}
-  37.5%{background-color:#6bcaff}
-  50%{background-color:#9cafff}
-  62.5%{background-color:#dc94ff}
-  75%{background-color:#ff8baa}
-  87.5%{background-color:#ffbd57}
+  0%,100%{--hunt-color:#c4fa48}
+  12.5%{--hunt-color:#58f898}
+  25%{--hunt-color:#4feadd}
+  37.5%{--hunt-color:#6bcaff}
+  50%{--hunt-color:#9cafff}
+  62.5%{--hunt-color:#dc94ff}
+  75%{--hunt-color:#ff8baa}
+  87.5%{--hunt-color:#ffbd57}
 }
+.hunt-accent{color:var(--hunt-color,var(--lime))}
+.instruction-title{font-size:22px;line-height:1.2}
+button.main{background-color:var(--hunt-color,var(--lime))}
 @media(prefers-reduced-motion:no-preference){
-  button.main{animation:color-cycle 12s linear infinite}
+  body{animation:color-cycle 12s linear infinite}
 }
 h1{font-size:clamp(28px,4vw,48px);line-height:1.04;letter-spacing:-.055em;margin:10px 0 24px}
 main .subtitle{font-size:clamp(15px,2vw,20px);margin:0 0 20px;line-height:1.35}
@@ -40,7 +44,7 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 [hidden]{display:none!important}#status{color:var(--lime);margin:0;overflow-wrap:anywhere}#share{flex:1}
 @media(max-width:740px){section{grid-template-columns:1fr;gap:14px}main,header{padding:14px}#stage{min-height:220px;padding:12px}h1{margin:4px 0 16px}aside{gap:10px}header button{padding:8px}#sample{grid-template-columns:repeat(3,28px);grid-auto-rows:28px;margin-bottom:16px}#empty p{margin-bottom:0}}
 </style>
-<header><h1 style="margin:0">Color <span style="color:var(--lime)">Hunt</span></h1><div class="row"><button id="newProject">Новый проект</button><button id="open">Открыть проект</button></div></header>
+<header><h1 style="margin:0">Color <span class="hunt-accent">Hunt</span></h1><div class="row"><button id="newProject">Новый проект</button><button id="open">Открыть проект</button></div></header>
 <main>
 <p class="subtitle">Охота на цвет - упражнение на формирование насмотренности</p>
 <section><div>
@@ -52,7 +56,7 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 <div class="row" id="tools" hidden><button id="add">＋ Ещё фото</button><button id="shuffle">Перемешать</button><button id="view">Просмотр</button></div>
 </div><aside>
 <p id="status" role="status"></p>
-<div><strong style="color:var(--lime)">Инструкция</strong>
+<div><strong class="hunt-accent instruction-title">Инструкция</strong>
 <p style="margin:5px 0 0">Добавьте фотографии, напишите имя и фамилию, выберите свой цвет и нажмите «Поделиться».</p></div>
 <label>Имя и фамилия<input id="author" maxlength="60" placeholder="Например, Анна Орлова"></label>
 <label>Цвет серии<select id="tone"><option value="">Определить автоматически</option></select></label>
