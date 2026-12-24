@@ -2,7 +2,7 @@
 <html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
-<meta name="color-hunt-build" content="1798151323994">
+<meta name="color-hunt-build" content="1798151867529">
 <title>Color Hunt · Охота на цвет</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111310;color:#f5f5ec;font:16px/1.45 system-ui,sans-serif;--lime:#c4fa48;color-scheme:dark}
@@ -23,6 +23,10 @@ button{cursor:pointer;font-weight:600;font-size:14px}button:hover{border-color:v
 }
 .hunt-accent{color:var(--hunt-color,var(--lime))}
 .instruction-title{font-size:32px;line-height:1.2}
+.instructions{margin:12px 0 0;padding-left:1.6em}
+.instructions li{padding-left:4px}
+.instructions li+li{margin-top:8px}
+.instructions li::marker{font-weight:700;color:var(--lime)}
 button.main{background-color:var(--hunt-color,var(--lime))}
 @media(prefers-reduced-motion:no-preference){
   body{animation:color-cycle 12s linear infinite}
@@ -62,9 +66,15 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 </div><aside>
 <p id="status" role="status"></p>
 <div><strong class="hunt-accent instruction-title">Инструкция</strong>
-<p style="margin:5px 0 0">Добавьте фотографии, напишите имя и фамилию, выберите свой цвет и нажмите «Поделиться».</p></div>
+<ol class="instructions">
+<li>Добавьте фотографии.</li>
+<li>Укажите имя и фамилию.</li>
+<li>Выберите цвет своего коллажа.</li>
+<li>Расставьте фотографии по своему вкусу. Перетаскивайте их мышью или пальцем либо нажмите «Перемешать».</li>
+<li>Нажмите «Поделиться».</li>
+</ol></div>
 <label>Имя и фамилия<input id="author" maxlength="60" placeholder="Например, Анна Орлова"></label>
-<label>Цвет серии<select id="tone"><option value="">Определить автоматически</option></select></label>
+<label>Цвет коллажа<select id="tone"><option value="">Определить автоматически</option></select></label>
 <div id="palette" class="row" hidden></div>
 <div class="row"><button class="main" id="share">Поделиться</button></div>
 </aside></section></main>
