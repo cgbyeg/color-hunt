@@ -2,7 +2,7 @@
 <html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
-<meta name="color-hunt-build" content="1798225682943">
+<meta name="color-hunt-build" content="1798226106225">
 <title>Color Hunt · Охота на цвет</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111310;color:#f5f5ec;font:16px/1.45 system-ui,sans-serif;--lime:#c4fa48;color-scheme:dark}
@@ -690,66 +690,63 @@ function similarity(a,b){
   return dot/(Math.sqrt(left*right)||1);
 }
 function connections(items){
+  // The disc between neighbours must be empty. An intervening photo blocks the thread.
   const links=[];
-  if(items.length<2)return links;
-  const pairs=[];
-  // Older drafts only have colour categories. Compare all shots on the same scale.
-  const sources=items.every(s=>s.counts.hues)?items:items.map(s=>({counts:{...s.counts,hues:null}}));
   for(let a=0;a<items.length;a++){
-    for(let b=a+1;b<items.length;b++)pairs.push({a,b,score:similarity(sources[a],sources[b])});
-  }
-  pairs.sort((a,b)=>b.score-a.score);
-  const group=items.map((_,i)=>i),degree=items.map(()=>0);
-  for(const pair of pairs){
-    const {a,b}=pair;
-    if(group[a]===group[b])continue;
-    const from=group[b],to=group[a];
-    group.forEach((v,i)=>{if(v===from)group[i]=to});
-    links.push(pair);degree[a]++;degree[b]++;
-  }
-  for(const pair of pairs){
-    const {a,b,score}=pair;
-    if(links.length>=items.length*1.35)break;
-    if(score>.45&&degree[a]<3&&degree[b]<3&&!links.includes(pair)){
-      links.push(pair);degree[a]++;degree[b]++;
+    const p=items[a].point;
+    for(let b=a+1;b<items.length;b++){
+      const q=items[b].point;
+      const distance=Math.hypot(q.x-p.x,q.y-p.y);
+      if(distance<1||distance>330)continue;
+      const blocked=items.some(({point:r},i)=>i!==a&&i!==b&&
+        (r.x-p.x)*(r.x-q.x)+(r.y-p.y)*(r.y-q.y)<=.001);
+      if(!blocked)links.push({a,b});
     }
   }
   return links;
 }
-function placeCards(items,links){
-  const cols=Math.min(items.length,Math.max(1,Math.round(Math.sqrt(items.length*(mapView.clientWidth/mapView.clientHeight||1)))));
-  const queue=[0],seen=new Set(queue);
-  for(const i of queue){
-    for(const {a,b} of links){
-      if(a!==i&&b!==i)continue;
-      const j=a===i?b:a;
-      if(!seen.has(j)){seen.add(j);queue.push(j)}
-    }
+function placeCards(items){
+  const remaining=items.filter(s=>!s.point);
+  if(!remaining.length)return;
+  const occupied=items.filter(s=>s.point);
+  const vectors=new Map(items.map(s=>[s,items.every(t=>t.counts.hues)?s:{counts:{...s.counts,hues:null}}]));
+  function fill(x,y){
+    if(occupied.some(s=>Math.hypot(s.point.x-x,s.point.y-y)<176))return;
+    const nearest=occupied.slice().sort((a,b)=>
+      Math.hypot(a.point.x-x,a.point.y-y)-Math.hypot(b.point.x-x,b.point.y-y)).slice(0,2);
+    let best=0,bestScore=-1;
+    remaining.forEach((s,i)=>{
+      const score=nearest.reduce((sum,n)=>sum+similarity(vectors.get(s),vectors.get(n)),0);
+      if(score>bestScore){best=i;bestScore=score}
+    });
+    const [shot]=remaining.splice(best,1);
+    shot.point={x,y};occupied.push(shot);
   }
-  const occupied=items.filter(s=>s.point).map(s=>s.point);
-  let k=0;
-  for(const i of queue){
-    if(items[i].point)continue;
-    let x,y;
-    do{
-      const row=Math.floor(k/cols),col=k%cols;
-      x=(row%2?cols-1-col:col)*205+Math.sin(k*43)*13;
-      y=row*189+Math.cos(k*11)*11;
-      k++;
-    }while(occupied.some(p=>Math.abs(p.x-x)<176&&Math.abs(p.y-y)<161));
-    items[i].point={x,y};
-    occupied.push(items[i].point);
+  fill(0,0);
+  for(let ring=1;remaining.length;ring++){
+    const capacity=6*ring;
+    const occupiedRing=occupied.some(s=>Math.abs(Math.hypot(s.point.x,s.point.y)-ring*210)<120);
+    const count=occupiedRing?capacity:Math.min(capacity,remaining.length);
+    for(let i=0;i<count&&remaining.length;i++){
+      const angle=-Math.PI/2+2*Math.PI*i/count;
+      fill(Math.round(210*ring*Math.cos(angle)),Math.round(210*ring*Math.sin(angle)));
+    }
   }
 }
 function shuffleMap(){
-  const points=shots.map(s=>s.point);
-  for(let i=points.length-1;i>0;i--){
+  const order=[...shots];
+  for(let i=order.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
-    [points[i],points[j]]=[points[j],points[i]];
+    [order[i],order[j]]=[order[j],order[i]];
   }
-  shots.forEach((s,i)=>s.point=points[i]);
-  render();saveDraft();
+  order.forEach(s=>{s.point=null});
+  placeCards(order);render();saveDraft();
 }
+function rebuildThreads(){
+  threads.replaceChildren();
+  edges=connections(shots).map(({a,b})=>({a:cards[a],b:cards[b],path:svgTag("path"),start:svgTag("circle"),end:svgTag("circle")}));
+}
+
 function svgTag(name){
   const el=document.createElementNS("http://www.w3.org/2000/svg",name);
   threads.append(el);
@@ -769,8 +766,7 @@ function renderMap(){
   if(!mapEnabled)return;
   mapBackground();
   if(!shots.length)return;
-  const links=connections(shots);
-  placeCards(shots,links);
+  placeCards(shots);
   cards=shots.map((s,i)=>{
     const ratio=s.w/s.h;
     const size=shots.length===1||i===Math.floor(shots.length/2)?164:126+16*Math.sin(i*31);
@@ -785,7 +781,7 @@ function renderMap(){
     button.onclick=e=>{if(e.detail===0)show(i)};
     return card;
   });
-  edges=links.map(({a,b})=>({a:cards[a],b:cards[b],path:svgTag("path"),start:svgTag("circle"),end:svgTag("circle")}));
+  rebuildThreads();
   fitMap();animateMap();
 }
 function edgePoint(a,b){
@@ -796,8 +792,8 @@ function edgePoint(a,b){
 function paintMap(){
   cards.forEach((card,i)=>{
     const still=gesture||paused;
-    card.x=card.point.x+(still?0:5*Math.sin(clock*.65+i*17));
-    card.y=card.point.y+(still?0:6*Math.cos(clock*.5+i*7));
+    card.x=card.point.x+(still?0:8*Math.sin(clock*.83+i*17));
+    card.y=card.point.y+(still?0:9*Math.cos(clock*.70+i*7));
     const source=gesture?.card;
     if(source&&source!==card&&gesture.moved){
       const dx=card.x-source.point.x,dy=card.y-source.point.y;
@@ -937,6 +933,7 @@ function endGesture(e){
   }
   gesture=null;focusCard=null;
   if(card&&!moved&&e.type==="pointerup")show(cards.indexOf(card));
+  if(mapDirty)rebuildThreads();
   paintMap();animateMap();
   if(mapDirty){saveDraft();mapDirty=false}
 }
