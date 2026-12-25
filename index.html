@@ -2,7 +2,7 @@
 <html lang="ru"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
-<meta name="color-hunt-build" content="1798152018558">
+<meta name="color-hunt-build" content="1798225682943">
 <title>Color Hunt · Охота на цвет</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#111310;color:#f5f5ec;font:16px/1.45 system-ui,sans-serif;--lime:#c4fa48;color-scheme:dark}
@@ -48,6 +48,31 @@ aside{display:flex;flex-direction:column;gap:16px}label,small,p{color:#b4b8ab;fo
 dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16px;width:min(94vw,850px)}dialog::backdrop{background:#000d}dialog img{width:100%;height:65dvh;object-fit:contain}
 [hidden]{display:none!important}#status{color:var(--lime);margin:0;overflow-wrap:anywhere}#share{flex:1}
 @media(max-width:740px){section{grid-template-columns:1fr;gap:14px}main,header{padding:14px}#stage{min-height:220px;padding:12px}h1{margin:4px 0 16px}aside{gap:10px}header button{padding:8px}#sample{grid-template-columns:repeat(3,28px);grid-auto-rows:28px;margin-bottom:16px}#empty p{margin-bottom:0}}
+#mapBar{margin:0 0 12px;gap:12px}
+#mapBar button{min-height:42px;padding:8px 12px}
+.switch{display:flex}
+.switch button{border-radius:0;background:transparent}
+.switch button:first-child{border-radius:10px 0 0 10px}
+.switch button:last-child{border-radius:0 10px 10px 0}
+.switch button[aria-pressed=true]{background:var(--lime);color:#111310;border-color:var(--lime)}
+#backgrounds{gap:7px;font-size:14px}
+#backgrounds button,#customBg{position:relative;display:grid;place-items:center;min-height:32px;width:32px;height:32px;padding:0;border-radius:10px;background:var(--swatch);color:white;text-shadow:0 1px 3px #000;cursor:pointer}
+#backgrounds button[aria-pressed=true]{outline:2px solid var(--lime);outline-offset:1px}
+#customBg{background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);overflow:hidden}
+#customBg input{position:absolute;inset:0;opacity:0;margin:0;height:100%;cursor:pointer}
+#stage.map-mode{padding:0;overflow:hidden;display:block;position:relative}
+#map{height:clamp(420px,68dvh,820px);position:relative;overflow:hidden;background:radial-gradient(var(--dots) .85px,transparent 1px) 0 0/19px 19px var(--paper);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+#world,#threads{position:absolute;inset:0;transform-origin:0 0;pointer-events:none}
+#threads{overflow:visible}
+#world button{position:absolute;top:0;left:0;padding:0;min-height:0;border:0;border-radius:3px;cursor:grab;pointer-events:auto;background:none}
+#world img{display:block;width:100%;height:100%;border-radius:inherit;pointer-events:none}
+#world button:is(:hover,:focus-visible,.moving){outline:3px solid var(--line);z-index:2;cursor:grabbing}
+#mapControls{position:absolute;inset:auto 10px 10px;display:flex;justify-content:space-between;pointer-events:none;gap:4px}
+#mapControls button,#mapControls output{background:#121410ed;color:white;min-height:40px;padding:7px 10px;pointer-events:auto;display:grid;place-items:center;font-size:14px}
+#mapControls div{display:flex;gap:2px}
+#mapControls button{min-width:40px}
+section>div{min-width:0}
+@media(max-width:740px){#map{height:clamp(340px,56dvh,620px)}.switch{width:100%}.switch button{flex:auto}#mapBar button{padding:7px}#backgrounds{width:100%;justify-content:flex-start}}
 </style>
 <header><h1 style="margin:0">Color <span class="hunt-accent">Hunt</span></h1><div class="row"><button id="newProject">Новый проект</button><button id="open">Открыть проект</button></div></header>
 <main>
@@ -57,11 +82,27 @@ dialog{background:#121410;color:white;border:1px solid #45483c;border-radius:16p
 </div>
 <p class="subtitle">Охота на цвет - упражнение на формирование насмотренности</p>
 <section><div>
+<div class="row" id="mapBar">
+<div class="switch" role="group" aria-label="Режим просмотра">
+<button id="collageTab" aria-pressed="true">▦ Коллаж</button>
+<button id="mapTab" aria-pressed="false">Интерактивная карта</button>
+</div>
+<div class="row" id="backgrounds" hidden>Фон карты
+<button aria-label="Графитовый" data-bg="#0b0d0a" style="--swatch:#0b0d0a"></button>
+<button aria-label="Светлый" data-bg="#faf9f3" style="--swatch:#faf9f3"></button>
+<button aria-label="Синий" data-bg="#172338" style="--swatch:#172338"></button>
+<button aria-label="Сливовый" data-bg="#513949" style="--swatch:#513949"></button>
+<label id="customBg"><input type="color" id="paper" aria-label="Свой цвет фона карты" value="#0b0d0a"></label>
+</div></div>
 <div id="stage"><div id="empty"><div id="sample"><span></span><span></span><span></span><span></span></div>
-<button id="pick" class="main">Выбрать фото</button><p>До 100 фото из галереи</p></div><div hidden id="board"></div></div>
+<button id="pick" class="main">Выбрать фото</button><p>До 100 фото из галереи</p></div><div hidden id="board"></div>
+<div hidden id="map"><div id="world"><svg id="threads" aria-hidden="true"></svg></div>
+<div id="mapControls"><div><button id="zoomOut" aria-label="Отдалить">−</button><output id="zoomLabel">100%</output><button id="zoomIn" aria-label="Приблизить">+</button><button id="fitMap" aria-label="Вписать карту" title="Вписать карту">⛶</button></div><button id="pauseMap">Ⅱ Пауза</button></div>
+</div></div>
 <p id="meta"></p>
 <p id="draftStatus" role="status">Проверяем локальное хранилище…</p>
 <p id="dragHint" hidden>Перетяните фото на другое одним движением, чтобы поменять их местами.</p>
+<p id="mapHint" hidden>Тяните фото или фон. Двумя пальцами меняйте масштаб. Коснитесь снимка для просмотра. Линии соединяют похожие оттенки.</p>
 <div class="row" id="tools" hidden><button id="add">＋ Ещё фото</button><button id="shuffle">Перемешать</button><button id="view">Просмотр</button></div>
 </div><aside>
 <p id="status" role="status"></p>
@@ -126,7 +167,7 @@ async function saveDraft(){
     return false;
   }
   const record={
-    author:$("author").value,tone:$("tone").value,mode:"auto",
+    author:$("author").value,tone:$("tone").value,mode:"auto",map:mapState(shots),
     items:shots.map(({blob,w,h,counts})=>({blob,w,h,counts})),updated:Date.now()
   };
   draftStatus("Сохраняем на устройстве…");
@@ -156,6 +197,7 @@ async function newProject(){
     }catch{draftStatus("Не удалось удалить черновик. Попробуйте ещё раз.");return;}
   }
   release(shots);shots=[];
+  resetMap();
   $("author").value="";$("tone").value="";
   render();tell("");
   draftVerified=true;
@@ -172,6 +214,7 @@ async function initDraft(){
       $("draftInfo").textContent=[record.author||"Без подписи",record.items.length+" фото",megabytes(draftBytes(record.items))+" МБ"].join(" · ");
       $("resumeDraft").onclick=()=>{
         shots=record.items.map(item=>({...item,url:URL.createObjectURL(item.blob)}));
+        resetMap(record.map);
         $("author").value=record.author;$("tone").value=record.tone;
         render();
         $("draftDialog").close();
@@ -240,12 +283,14 @@ function analyze(img){
     const name=classify(pixels[i],pixels[i+1],pixels[i+2]);
     counts[name]=(counts[name]||0)+1;
   }
+  counts.hues=spectrum({data:pixels});
   return counts;
 }
 function rank(items){
   const scores={};
   for(const {counts} of items){
     for(const [name,n] of Object.entries(counts)){
+      if(name==="hues")continue;
       const neutral=["Чёрный","Белый","Серый"].includes(name);
       scores[name]=(scores[name]||0)+Math.sqrt(n)*(neutral?.32:1);
     }
@@ -271,10 +316,12 @@ function render(){
   label();
   const board=$("board");
   board.replaceChildren();
-  board.hidden=$("tools").hidden=!shots.length;
-  $("dragHint").hidden=shots.length<2;
+  board.hidden=mapEnabled||!shots.length;
+  $("tools").hidden=!shots.length;
+  $("dragHint").hidden=mapEnabled||shots.length<2;
+  renderMap();
   $("empty").hidden=!!shots.length;
-  if(!shots.length)return;
+  if(!shots.length||mapEnabled)return;
   const {boxes,height}=layout(shots);
   board.style.aspectRatio="1 / "+height;
   board.style.maxWidth="max(260px, "+72/height+"vh)";
@@ -370,6 +417,7 @@ function show(index){
   $("number").textContent=(active+1)+" / "+shots.length+" · "+rank([shots[active]])[0];
   $("large").src=shots[active].url;
   if(!$("viewer").open)$("viewer").showModal();
+  if(mapEnabled)cancelAnimationFrame(frameId);
 }
 $("prev").onclick=()=>show(active-1);
 $("next").onclick=()=>show(active+1);
@@ -387,6 +435,7 @@ $("remove").onclick=()=>{
 };
 $("author").oninput=$("tone").onchange=()=>{label();saveDraft()};
 $("shuffle").onclick=()=>{
+  if(mapEnabled){shuffleMap();return}
   for(let i=shots.length-1;i>0;i--){
     const j=Math.floor(Math.random()*(i+1));
     [shots[i],shots[j]]=[shots[j],shots[i]];
@@ -454,7 +503,7 @@ $("photos").onchange=async e=>{
 };
 // GRI1, little-endian header length, JSON metadata, then consecutive JPEGs.
 function pack(items,author,tone,mode){
-  const header=new TextEncoder().encode(JSON.stringify({author,tone,mode,sizes:items.map(s=>s.blob.size)}));
+  const header=new TextEncoder().encode(JSON.stringify({author,tone,mode,map:mapState(items),sizes:items.map(s=>s.blob.size)}));
   const size=new DataView(new ArrayBuffer(4));
   size.setUint32(0,header.length,true);
   return new File(["GRI1",size,header,...items.map(s=>s.blob)],
@@ -467,7 +516,7 @@ async function unpack(file,read=decode){
   const length=bytes.getUint32(4,true);
   requireValid(bytes.getUint32(0)===0x47524931&&length<=8192);
   let offset=8+length;
-  const {author,tone,mode,sizes}=JSON.parse(await file.slice(8,offset).text());
+  const {author,tone,mode,sizes,map}=JSON.parse(await file.slice(8,offset).text());
   requireValid(typeof author==="string"&&author.trim()&&author.length<=60&&typeof tone==="string"&&Object.hasOwn(colors,tone));
   requireValid(["grid","auto"].includes(mode)&&Array.isArray(sizes)&&sizes.length>0&&sizes.length<=100);
   requireValid(sizes.every(n=>Number.isInteger(n)&&n>2&&n<=4000000)&&sizes.reduce((a,b)=>a+b,offset)===file.size);
@@ -481,7 +530,7 @@ async function unpack(file,read=decode){
       items.push(await read(blob,true));
       offset+=n;
     }
-    return {author,tone,mode,items};
+    return {author,tone,mode,items,map};
   }catch(error){release(items);throw error}
 }
 async function send(share){
@@ -519,6 +568,7 @@ async function openFile(file){
       return;
     }
     release(shots);shots=data.items;
+    resetMap(data.map);
     $("author").value=data.author;$("tone").value=data.tone;
     render();await saveDraft();tell("Открыта работа · "+data.author);
   }catch{tell("Не удалось открыть файл. Выберите целый проект .colorhunt или .gridfinity.")}
@@ -559,6 +609,340 @@ async function checkVersion(){
   }finally{checkingVersion=false}
 }
 $("refreshEditor").onclick=()=>{if(!busy)location.reload()};
+let mapEnabled=false, paused=matchMedia("(prefers-reduced-motion: reduce)").matches;
+const mapView=$("map"),world=$("world"),threads=$("threads");
+const pointers=new Map();
+let cards=[],edges=[],gesture=null,frameId=0,clock=0,lastTime=0;
+let zoom=1,panX=0,panY=0,baseScale=1,focusCard=null;
+function mapState(items){
+  return {
+    enabled:mapEnabled,background:$("paper").value,paused,
+    positions:items.map(item=>item.point?[item.point.x,item.point.y]:null)
+  };
+}
+function resetMap(data){
+  mapEnabled=data?.enabled===true;
+  paused=matchMedia("(prefers-reduced-motion: reduce)").matches||data?.paused===true;
+  $("paper").value=/^#[0-9a-f]{6}$/i.test(data?.background)?data.background:"#0b0d0a";
+  shots.forEach((s,i)=>{
+    const point=data?.positions?.[i];
+    if(Array.isArray(point)&&point.length===2&&point.every(n=>Number.isFinite(n)&&Math.abs(n)<50000)){
+      s.point={x:point[0],y:point[1]};
+    }
+  });
+}
+function mapBackground(){
+  const color=$("paper").value;
+  const [r,g,b]=color.slice(1).match(/../g).map(v=>parseInt(v,16));
+  const light=.299*r+.587*g+.114*b>145;
+  mapView.style.setProperty("--paper",color);
+  mapView.style.setProperty("--dots",light?"#0002":"#fff2");
+  mapView.style.setProperty("--line",light?"#374415":"#c4fa48");
+  for(const button of $("backgrounds").querySelectorAll("button")){
+    const selected=button.dataset.bg===color;
+    button.setAttribute("aria-pressed",selected);
+    button.textContent=selected?"✓":"";
+  }
+}
+for(const button of $("backgrounds").querySelectorAll("button")){
+  button.onclick=()=>{$("paper").value=button.dataset.bg;mapBackground();saveDraft()};
+}
+$("paper").oninput=mapBackground;
+$("paper").onchange=saveDraft;
+function changeMode(enabled){
+  if(mapEnabled===enabled||busy)return;
+  mapEnabled=enabled;
+  render();
+  saveDraft();
+}
+$("collageTab").onclick=()=>changeMode(false);
+$("mapTab").onclick=()=>changeMode(true);
+
+// A circular hue histogram treats red at 359° and 1° as neighbours.
+function spectrum(image){
+  const values=Array(27).fill(0);
+  const pixels=image.data;
+  for(let i=0;i<pixels.length;i+=4){
+    const r=pixels[i],g=pixels[i+1],b=pixels[i+2];
+    const max=Math.max(r,g,b),delta=max-Math.min(r,g,b);
+    if(delta<Math.max(14,max*.14)||max<40){
+      values[24+(max<55?0:max>204?2:1)]+=.28;
+      continue;
+    }
+    const hue=((max===r?(g-b)/delta:max===g?2+(b-r)/delta:4+(r-g)/delta)+6)%6*4;
+    const bin=Math.floor(hue),fraction=hue-bin;
+    const weight=Math.sqrt(delta/255);
+    values[bin]+=weight*(1-fraction);
+    values[(bin+1)%24]+=weight*fraction;
+  }
+  return values;
+}
+function colorVector(s){
+  if(s.counts.hues)return s.counts.hues;
+  return Object.keys(colors).map(name=>s.counts[name]||0);
+}
+function similarity(a,b){
+  const aValues=colorVector(a),bValues=colorVector(b);
+  let dot=0,left=0,right=0;
+  for(let i=0;i<aValues.length;i++){
+    dot+=aValues[i]*bValues[i];left+=aValues[i]**2;right+=bValues[i]**2;
+  }
+  return dot/(Math.sqrt(left*right)||1);
+}
+function connections(items){
+  const links=[];
+  if(items.length<2)return links;
+  const pairs=[];
+  // Older drafts only have colour categories. Compare all shots on the same scale.
+  const sources=items.every(s=>s.counts.hues)?items:items.map(s=>({counts:{...s.counts,hues:null}}));
+  for(let a=0;a<items.length;a++){
+    for(let b=a+1;b<items.length;b++)pairs.push({a,b,score:similarity(sources[a],sources[b])});
+  }
+  pairs.sort((a,b)=>b.score-a.score);
+  const group=items.map((_,i)=>i),degree=items.map(()=>0);
+  for(const pair of pairs){
+    const {a,b}=pair;
+    if(group[a]===group[b])continue;
+    const from=group[b],to=group[a];
+    group.forEach((v,i)=>{if(v===from)group[i]=to});
+    links.push(pair);degree[a]++;degree[b]++;
+  }
+  for(const pair of pairs){
+    const {a,b,score}=pair;
+    if(links.length>=items.length*1.35)break;
+    if(score>.45&&degree[a]<3&&degree[b]<3&&!links.includes(pair)){
+      links.push(pair);degree[a]++;degree[b]++;
+    }
+  }
+  return links;
+}
+function placeCards(items,links){
+  const cols=Math.min(items.length,Math.max(1,Math.round(Math.sqrt(items.length*(mapView.clientWidth/mapView.clientHeight||1)))));
+  const queue=[0],seen=new Set(queue);
+  for(const i of queue){
+    for(const {a,b} of links){
+      if(a!==i&&b!==i)continue;
+      const j=a===i?b:a;
+      if(!seen.has(j)){seen.add(j);queue.push(j)}
+    }
+  }
+  const occupied=items.filter(s=>s.point).map(s=>s.point);
+  let k=0;
+  for(const i of queue){
+    if(items[i].point)continue;
+    let x,y;
+    do{
+      const row=Math.floor(k/cols),col=k%cols;
+      x=(row%2?cols-1-col:col)*205+Math.sin(k*43)*13;
+      y=row*189+Math.cos(k*11)*11;
+      k++;
+    }while(occupied.some(p=>Math.abs(p.x-x)<176&&Math.abs(p.y-y)<161));
+    items[i].point={x,y};
+    occupied.push(items[i].point);
+  }
+}
+function shuffleMap(){
+  const points=shots.map(s=>s.point);
+  for(let i=points.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [points[i],points[j]]=[points[j],points[i]];
+  }
+  shots.forEach((s,i)=>s.point=points[i]);
+  render();saveDraft();
+}
+function svgTag(name){
+  const el=document.createElementNS("http://www.w3.org/2000/svg",name);
+  threads.append(el);
+  return el;
+}
+function renderMap(){
+  cancelAnimationFrame(frameId);
+  pointers.clear();gesture=null;focusCard=null;
+  world.replaceChildren(threads);threads.replaceChildren();
+  cards=[];edges=[];
+  $("collageTab").setAttribute("aria-pressed",!mapEnabled);
+  $("shuffle").textContent=mapEnabled?"Перемешать карту":"Перемешать";
+  $("mapTab").setAttribute("aria-pressed",mapEnabled);
+  $("backgrounds").hidden=!mapEnabled;
+  $("stage").classList.toggle("map-mode",mapEnabled&&!!shots.length);
+  mapView.hidden=$("mapHint").hidden=!mapEnabled||!shots.length;
+  if(!mapEnabled)return;
+  mapBackground();
+  if(!shots.length)return;
+  const links=connections(shots);
+  placeCards(shots,links);
+  cards=shots.map((s,i)=>{
+    const ratio=s.w/s.h;
+    const size=shots.length===1||i===Math.floor(shots.length/2)?164:126+16*Math.sin(i*31);
+    const w=Math.min(size,size*ratio),h=Math.min(size,size/ratio);
+    const button=document.createElement("button"),img=new Image();
+    button.style.width=w+"px";button.style.height=h+"px";
+    button.dataset.photo=i;img.src=s.url;img.alt="Фото "+(i+1);img.draggable=false;
+    button.append(img);world.append(button);
+    const card={button,w,h,point:s.point,x:s.point.x,y:s.point.y};
+    button.onpointerenter=()=>{if(!gesture){focusCard=card;paintMap()}};
+    button.onpointerleave=()=>{if(!gesture){focusCard=null;paintMap()}};
+    button.onclick=e=>{if(e.detail===0)show(i)};
+    return card;
+  });
+  edges=links.map(({a,b})=>({a:cards[a],b:cards[b],path:svgTag("path"),start:svgTag("circle"),end:svgTag("circle")}));
+  fitMap();animateMap();
+}
+function edgePoint(a,b){
+  const dx=b.x-a.x,dy=b.y-a.y;
+  const t=1/Math.max(1,2*Math.abs(dx)/a.w,2*Math.abs(dy)/a.h);
+  return [a.x+dx*t,a.y+dy*t];
+}
+function paintMap(){
+  cards.forEach((card,i)=>{
+    const still=gesture||paused;
+    card.x=card.point.x+(still?0:5*Math.sin(clock*.65+i*17));
+    card.y=card.point.y+(still?0:6*Math.cos(clock*.5+i*7));
+    const source=gesture?.card;
+    if(source&&source!==card&&gesture.moved){
+      const dx=card.x-source.point.x,dy=card.y-source.point.y;
+      const distance=Math.hypot(dx,dy)||1;
+      const push=Math.max(0,175-distance)*.5;
+      card.x+=dx*push/distance;
+      card.y+=dy*push/distance;
+    }
+    card.button.style.transform="translate("+(card.x-card.w/2)+"px,"+(card.y-card.h/2)+"px)";
+  });
+  for(const {a,b,path,start,end} of edges){
+    const highlighted=focusCard===a||focusCard===b;
+    const [x,y]=edgePoint(a,b),[u,v]=edgePoint(b,a);
+    path.setAttribute("d","M"+x+" "+y+" Q"+((x+u)/2+(y-v)*.09)+" "+((y+v)/2+(u-x)*.09)+" "+u+" "+v);
+    path.setAttribute("fill","none");
+    path.setAttribute("stroke","var(--line)");
+    path.setAttribute("opacity",highlighted?1:focusCard ? .2 : .53);
+    path.setAttribute("stroke-width",highlighted?2.3:1.2);
+    path.setAttribute("vector-effect","non-scaling-stroke");
+    for(const [dot,cx,cy] of [[start,x,y],[end,u,v]]){
+      dot.setAttribute("cx",cx);dot.setAttribute("cy",cy);
+      dot.setAttribute("r",3.1/(zoom*baseScale));dot.setAttribute("fill","var(--line)");
+    }
+  }
+}
+function animateMap(){
+  cancelAnimationFrame(frameId);
+  $("pauseMap").textContent=paused?"▷ Пуск":"Ⅱ Пауза";
+  if(paused||mapView.hidden||document.hidden||$("viewer").open||gesture)return;
+  lastTime=performance.now();
+  function tick(now){
+    if(now-lastTime>=32){
+      clock+=Math.min(.1,(now-lastTime)/1000);
+      lastTime=now;paintMap();
+    }
+    frameId=requestAnimationFrame(tick);
+  }
+  frameId=requestAnimationFrame(tick);
+}
+$("pauseMap").onclick=()=>{paused=!paused;animateMap();saveDraft()};
+document.addEventListener("visibilitychange",animateMap);
+$("viewer").addEventListener("close",animateMap);
+function transformMap(){
+  world.style.transform="translate("+panX+"px,"+panY+"px) scale("+zoom*baseScale+")";
+  $("zoomLabel").textContent=Math.round(100*zoom)+"%";
+}
+function fitMap(){
+  if(!cards.length||mapView.hidden||!mapView.clientWidth)return;
+  const left=Math.min(...cards.map(c=>c.point.x-c.w/2));
+  const top=Math.min(...cards.map(c=>c.point.y-c.h/2));
+  const right=Math.max(...cards.map(c=>c.point.x+c.w/2));
+  const bottom=Math.max(...cards.map(c=>c.point.y+c.h/2));
+  const width=mapView.clientWidth,height=mapView.clientHeight-58;
+  baseScale=Math.min((width-34)/(right-left),(height-34)/(bottom-top),2.6);
+  zoom=1;
+  panX=(width-(left+right)*baseScale)/2;
+  panY=(height-(top+bottom)*baseScale)/2;
+  transformMap();paintMap();
+}
+new ResizeObserver(fitMap).observe(mapView);
+$("fitMap").onclick=fitMap;
+function magnify(value,x=mapView.clientWidth/2,y=mapView.clientHeight/2){
+  const next=Math.max(.35,Math.min(16,value));
+  panX=x-(x-panX)*next/zoom;panY=y-(y-panY)*next/zoom;
+  zoom=next;transformMap();
+}
+$("zoomIn").onclick=()=>magnify(zoom*1.25);
+$("zoomOut").onclick=()=>magnify(zoom/1.25);
+function localPoint(event){
+  const rect=mapView.getBoundingClientRect();
+  return {x:event.clientX-rect.left,y:event.clientY-rect.top};
+}
+mapView.addEventListener("wheel",event=>{
+  event.preventDefault();
+  if(pointers.size)return;
+  const {x,y}=localPoint(event);
+  magnify(zoom*Math.exp(-event.deltaY*.0016),x,y);
+},{passive:false});
+function pinch(){
+  const [a,b]=pointers.values();
+  return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+}
+
+mapView.oncontextmenu=e=>e.preventDefault();
+mapView.onpointerdown=e=>{
+  if(busy||e.button!==0||e.target.closest("#mapControls")||pointers.size>=2)return;
+  e.preventDefault();
+  mapView.setPointerCapture(e.pointerId);
+  const pos=localPoint(e);
+  pointers.set(e.pointerId,pos);
+  cancelAnimationFrame(frameId);
+  if(pointers.size===2){
+    gesture.card?.button.classList.remove("moving");
+    gesture={pinch:pinch()};
+    focusCard=null;
+    return;
+  }
+  const button=e.target.closest("[data-photo]");
+  const card=button?cards[Number(button.dataset.photo)]:null;
+  gesture={card,start:pos,moved:false,panX,panY,origin:card&&{...card.point}};
+  focusCard=card;
+  card?.button.classList.add("moving");
+  paintMap();
+};
+mapView.onpointermove=e=>{
+  if(!pointers.has(e.pointerId))return;
+  const pos=localPoint(e);
+  pointers.set(e.pointerId,pos);
+  if(pointers.size===2){
+    const now=pinch(),before=gesture.pinch;
+    panX+=now.x-before.x;panY+=now.y-before.y;
+    magnify(zoom*now.distance/before.distance,now.x,now.y);
+    gesture.pinch=now;
+    return;
+  }
+  const {card,start,origin}=gesture;
+  const dx=pos.x-start.x,dy=pos.y-start.y;
+  if(!gesture.moved&&Math.hypot(dx,dy)<4)return;
+  gesture.moved=true;
+  if(card){
+    mapDirty=true;
+    card.point.x=origin.x+dx/(baseScale*zoom);
+    card.point.y=origin.y+dy/(baseScale*zoom);
+    paintMap();
+  }else{
+    panX=gesture.panX+dx;panY=gesture.panY+dy;
+    transformMap();
+  }
+};
+function endGesture(e){
+  if(!pointers.delete(e.pointerId))return;
+  const {card,moved}=gesture;
+  card?.button.classList.remove("moving");
+  if(pointers.size){
+    gesture={start:[...pointers.values()][0],panX,panY,moved:true};
+    return;
+  }
+  gesture=null;focusCard=null;
+  if(card&&!moved&&e.type==="pointerup")show(cards.indexOf(card));
+  paintMap();animateMap();
+  if(mapDirty){saveDraft();mapDirty=false}
+}
+let mapDirty=false;
+mapView.onpointerup=mapView.onpointercancel=mapView.onlostpointercapture=endGesture;
+
 render();
 initDraft().then(()=>{
   checkVersion();
